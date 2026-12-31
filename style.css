@@ -597,3 +597,8 @@ select {
     margin: 0.25rem 0 0 1.25rem;
   }
 }
+
+.status-stopped {
+  background: #e5e7eb;
+  color: #374151;
+}

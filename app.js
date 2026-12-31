@@ -1,6 +1,6 @@
 const STORAGE_KEY = "pongal_festival_archive_v8";
 const ADMIN_SESSION_KEY = "pongal_is_admin_session";
-const ADMIN_PIN = "46efade4752255420e745ec31ea8090a8561e5d47faaab1412dea4eed9a884b5"; // Paste your 64-character SHA-256 hex digest here
+const ADMIN_PIN = "46efade4752255420e745ec31ea8090a8561e5d47faaab1412dea4eed9a884b5"; // Keep your existing 64-char SHA-256 hex digest
 
 const GAME_CATEGORIES = ["kids", "mens", "womens"];
 const PHOTO_CATEGORIES = ["kids", "mens", "womens", "general"];
@@ -107,13 +107,14 @@ function normalizeArchive(rawData) {
         const winnersBySection = normalizeWinnersBySection(g, winnerSlots, categories);
         const durationMins = Number.isFinite(Number(g?.durationMins))
           ? Math.max(5, Math.min(600, Number(g.durationMins)))
-          : 30;
+          : 45;
 
         gamesList.push({
           id: String(g?.id || `${yr}-g-${idx}-${Date.now()}`),
           name: String(g?.name || "Untitled Game"),
           scheduledAt: String(g?.scheduledAt || ""),
           durationMins,
+          stopped: Boolean(g?.stopped),
           categories,
           winnerSlots,
           winnersBySection
@@ -138,7 +139,8 @@ function normalizeArchive(rawData) {
             id: String(g?.id || `${yr}-${cat}-${idx}-${Date.now()}`),
             name: String(g?.name || "Untitled Game"),
             scheduledAt: String(g?.scheduledAt || ""),
-            durationMins: 30,
+            durationMins: 45,
+            stopped: Boolean(g?.stopped),
             categories,
             winnerSlots,
             winnersBySection
@@ -351,6 +353,15 @@ function hasRecordedWinners(winners) {
   return Array.isArray(winners) && winners.some((w) => w && w.trim().length > 0);
 }
 
+function toggleGameStopped(yr, gameId) {
+  if (!isAdmin) return;
+  const game = archive.years[yr]?.games?.find((g) => g.id === gameId);
+  if (!game) return;
+  game.stopped = !Boolean(game.stopped);
+  saveArchive();
+  renderActiveSection();
+}
+
 function renderYearSelect() {
   const years = Object.keys(archive.years).sort((a, b) => Number(b) - Number(a));
   if (!years.includes("2026")) years.unshift("2026");
@@ -424,8 +435,13 @@ function buildGameCard(game, yr, { section = null, showOrderControls = false } =
     ? hasRecordedWinners(getSectionWinners(game, section))
     : sections.some((sec) => hasRecordedWinners(getSectionWinners(game, sec)));
 
-  status.className = `status-badge ${completed ? "status-completed" : "status-scheduled"}`;
-  status.textContent = completed ? "Winners Added" : "Scheduled";
+  if (game.stopped) {
+    status.className = "status-badge status-stopped";
+    status.textContent = "Stopped";
+  } else {
+    status.className = `status-badge ${completed ? "status-completed" : "status-scheduled"}`;
+    status.textContent = completed ? "Winners Added" : "Scheduled";
+  }
 
   titleWrap.appendChild(title);
   titleWrap.appendChild(status);
@@ -451,6 +467,13 @@ function buildGameCard(game, yr, { section = null, showOrderControls = false } =
       actions.appendChild(upBtn);
       actions.appendChild(downBtn);
     }
+
+    const stopBtn = document.createElement("button");
+    stopBtn.type = "button";
+    stopBtn.className = "secondary-btn";
+    stopBtn.textContent = game.stopped ? "Reopen" : "Stop Game";
+    stopBtn.addEventListener("click", () => toggleGameStopped(yr, game.id));
+    actions.appendChild(stopBtn);
 
     if (section) {
       const secWinners = getSectionWinners(game, section);
@@ -492,7 +515,7 @@ function buildGameCard(game, yr, { section = null, showOrderControls = false } =
 
   const timing = document.createElement("p");
   timing.className = "game-timing";
-  timing.textContent = `Timing: ${formatTiming(game.scheduledAt)} • ${game.durationMins || 30} min`;
+  timing.textContent = `Timing: ${formatTiming(game.scheduledAt)} • ${game.durationMins || 45} min`;
 
   const tags = document.createElement("div");
   tags.className = "cat-tags";
@@ -564,33 +587,25 @@ function buildGameCard(game, yr, { section = null, showOrderControls = false } =
 
 function renderScheduleBoard(sectionGames, sectionLabel) {
   const now = Date.now();
-  const timed = sectionGames
-    .map((g) => ({ game: g, startMs: Date.parse(g.scheduledAt) }))
-    .filter((item) => Number.isFinite(item.startMs))
+  const activeOrUpcoming = sectionGames
+    .filter((g) => !g.stopped)
+    .map((g) => {
+      const startMs = Date.parse(g.scheduledAt);
+      const durationMs = (g.durationMins || 45) * 60 * 1000;
+      return { game: g, startMs, endMs: startMs + durationMs };
+    })
+    .filter((item) => Number.isFinite(item.startMs) && now <= item.endMs)
     .sort((a, b) => a.startMs - b.startMs);
 
-  const activeMatch = timed.find((item) => {
-    const endMs = item.startMs + (item.game.durationMins || 30) * 60 * 1000;
-    return now >= item.startMs && now <= endMs;
-  });
+  const liveMatch = activeOrUpcoming.find((item) => now >= item.startMs && now <= item.endMs);
+  const upcomingMatches = activeOrUpcoming.filter((item) => item.startMs > now).slice(0, 3);
 
-  const upcomingMatches = timed.filter((item) => item.startMs > now).slice(0, 3);
-
-  if (activeMatch) {
-    scheduleCurrentTitle.textContent = activeMatch.game.name;
-    scheduleCurrentMeta.textContent = `Live since ${formatTiming(activeMatch.game.scheduledAt)} (${activeMatch.game.durationMins || 30} min)`;
-  } else if (timed.length > 0) {
-    const latestPast = [...timed].reverse().find((item) => item.startMs <= now);
-    if (latestPast) {
-      scheduleCurrentTitle.textContent = `${latestPast.game.name} (Last Played)`;
-      scheduleCurrentMeta.textContent = `Started ${formatTiming(latestPast.game.scheduledAt)}`;
-    } else {
-      scheduleCurrentTitle.textContent = "No game live right now";
-      scheduleCurrentMeta.textContent = `First ${sectionLabel} game starts ${formatTiming(timed[0].game.scheduledAt)}`;
-    }
+  if (liveMatch) {
+    scheduleCurrentTitle.textContent = liveMatch.game.name;
+    scheduleCurrentMeta.textContent = `Live since ${formatTiming(liveMatch.game.scheduledAt)} (${liveMatch.game.durationMins || 45} min)`;
   } else {
-    scheduleCurrentTitle.textContent = `No ${sectionLabel} games scheduled`;
-    scheduleCurrentMeta.textContent = "Create games with timings in Create Games to auto-populate.";
+    scheduleCurrentTitle.textContent = "No game right now";
+    scheduleCurrentMeta.textContent = `No active ${sectionLabel} game right now.`;
   }
 
   scheduleNextList.innerHTML = "";
@@ -911,7 +926,7 @@ addGameForm.addEventListener("submit", (e) => {
 
   const name = gameNameInput.value.trim();
   const scheduledAt = gameTimeInput.value;
-  const durationMins = Math.max(5, Math.min(600, parseInt(gameDurationInput.value, 10) || 30));
+  const durationMins = Math.max(5, Math.min(600, parseInt(gameDurationInput.value, 10) || 45));
   const selectedCategories = getSelectedCategories();
   if (!name || !scheduledAt) return;
 
@@ -931,6 +946,7 @@ addGameForm.addEventListener("submit", (e) => {
     name,
     scheduledAt,
     durationMins,
+    stopped: false,
     categories: selectedCategories,
     winnerSlots,
     winnersBySection
@@ -938,7 +954,7 @@ addGameForm.addEventListener("submit", (e) => {
 
   if (saveArchive()) {
     addGameForm.reset();
-    gameDurationInput.value = "30";
+    gameDurationInput.value = "45";
     customCountWrap.classList.add("hidden");
     renderMasterGames();
   }
