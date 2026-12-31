@@ -1,6 +1,8 @@
+import { subscribeYear, saveYearToCloud } from "./firebase-sync.js";
+
 const STORAGE_KEY = "pongal_festival_archive_v8";
 const ADMIN_SESSION_KEY = "pongal_is_admin_session";
-const ADMIN_PIN = "46efade4752255420e745ec31ea8090a8561e5d47faaab1412dea4eed9a884b5"; // Keep your existing 64-char SHA-256 hex digest
+const ADMIN_PIN = "46efade4752255420e745ec31ea8090a8561e5d47faaab1412dea4eed9a884b5";
 
 const GAME_CATEGORIES = ["kids", "mens", "womens"];
 const PHOTO_CATEGORIES = ["kids", "mens", "womens", "general"];
@@ -12,6 +14,7 @@ const CATEGORY_TITLES = {
 };
 
 let isAdmin = sessionStorage.getItem(ADMIN_SESSION_KEY) === "true";
+let unsubscribeYear = null;
 
 async function sha256Hex(value) {
   const encoded = new TextEncoder().encode(value);
@@ -207,6 +210,7 @@ const yearSelect = document.getElementById("year-select");
 const winnersPdfBtn = document.getElementById("winners-pdf-btn");
 const adminToggleBtn = document.getElementById("admin-toggle-btn");
 const modeIndicator = document.getElementById("mode-indicator");
+const syncCloudBtn = document.getElementById("sync-cloud-btn");
 const exportJsonBtn = document.getElementById("export-json-btn");
 const importJsonInput = document.getElementById("import-json-input");
 const tabButtons = document.querySelectorAll(".tab-btn");
@@ -304,10 +308,39 @@ function ensureYear(year) {
   return yr;
 }
 
+function syncActiveYearToCloud() {
+  if (!isAdmin) return;
+  const yr = ensureYear(activeYear);
+  saveYearToCloud(yr, archive.years[yr]).catch((err) => {
+    console.error("Cloud sync failed:", err);
+    alert("Saved locally, but Firestore sync failed. Check Firestore rules and config.");
+  });
+}
+
+function attachYearListener(year) {
+  if (typeof unsubscribeYear === "function") {
+    unsubscribeYear();
+  }
+  const yr = ensureYear(year);
+  unsubscribeYear = subscribeYear(yr, (cloudYear) => {
+    const normalized = normalizeArchive({ years: { [yr]: cloudYear } }).years[yr];
+    archive.years[yr] = normalized;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(archive));
+    } catch {
+      // Ignore quota errors on cache
+    }
+    if (String(activeYear) === yr) {
+      renderActiveSection();
+    }
+  });
+}
+
 function saveArchive() {
   if (!isAdmin) return false;
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(archive));
+    syncActiveYearToCloud();
     return true;
   } catch (err) {
     alert("Storage limit reached in browser. Export JSON to back up, or keep fewer/smaller highlight photos and use Google Drive links.");
@@ -1051,6 +1084,12 @@ addPhotoForm.addEventListener("submit", async (e) => {
   renderPhotos();
 });
 
+syncCloudBtn?.addEventListener("click", () => {
+  if (!isAdmin) return;
+  syncActiveYearToCloud();
+  alert(`Synced ${activeYear} archive to Firestore.`);
+});
+
 tabButtons.forEach((btn) => {
   btn.addEventListener("click", () => {
     const targetTab = btn.dataset.category;
@@ -1082,6 +1121,7 @@ yearSelect.addEventListener("change", () => {
     }
     renderYearSelect();
     renderActiveSection();
+    attachYearListener(activeYear);
     return;
   }
 
@@ -1089,6 +1129,7 @@ yearSelect.addEventListener("change", () => {
   activeYear = ensureYear(yearSelect.value);
   renderYearSelect();
   renderActiveSection();
+  attachYearListener(activeYear);
 });
 
 exportJsonBtn.addEventListener("click", () => {
@@ -1117,6 +1158,7 @@ importJsonInput.addEventListener("change", async (e) => {
     saveArchive();
     renderYearSelect();
     renderActiveSection();
+    attachYearListener(activeYear);
   } catch (err) {
     alert("Invalid JSON file.");
   }
@@ -1125,3 +1167,4 @@ importJsonInput.addEventListener("change", async (e) => {
 
 ensureYear(activeYear);
 applyAdminUI();
+attachYearListener(activeYear);
