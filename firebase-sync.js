@@ -4,6 +4,7 @@ import {
   doc,
   getDoc,
   setDoc,
+  collection,
   onSnapshot
 } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js";
 
@@ -19,6 +20,25 @@ const firebaseConfig = {
 
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
+
+export function subscribeAllYears(onYearsChange) {
+  const colRef = collection(db, "pongal_years");
+  return onSnapshot(
+    colRef,
+    (snap) => {
+      const yearsMap = {};
+      snap.forEach((d) => {
+        if (/^\d{4}$/.test(d.id)) {
+          yearsMap[d.id] = d.data();
+        }
+      });
+      onYearsChange(yearsMap);
+    },
+    (err) => {
+      console.error("Firestore collection subscribe error:", err);
+    }
+  );
+}
 
 export function subscribeYear(year, onData) {
   const ref = doc(db, "pongal_years", String(year));

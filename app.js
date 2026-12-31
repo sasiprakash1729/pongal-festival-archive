@@ -1,4 +1,5 @@
-import { subscribeYear, saveYearToCloud } from "./firebase-sync.js";
+// const ADMIN_PIN = "46efade4752255420e745ec31ea8090a8561e5d47faaab1412dea4eed9a884b5";
+import { subscribeAllYears, saveYearToCloud } from "./firebase-sync.js";
 
 const STORAGE_KEY = "pongal_festival_archive_v8";
 const ADMIN_SESSION_KEY = "pongal_is_admin_session";
@@ -14,7 +15,8 @@ const CATEGORY_TITLES = {
 };
 
 let isAdmin = sessionStorage.getItem(ADMIN_SESSION_KEY) === "true";
-let unsubscribeYear = null;
+let unsubscribeAllYears = null;
+let hasReceivedCloudSnapshot = false;
 
 async function sha256Hex(value) {
   const encoded = new TextEncoder().encode(value);
@@ -317,22 +319,34 @@ function syncActiveYearToCloud() {
   });
 }
 
-function attachYearListener(year) {
-  if (typeof unsubscribeYear === "function") {
-    unsubscribeYear();
+function attachAllYearsListener() {
+  if (typeof unsubscribeAllYears === "function") {
+    unsubscribeAllYears();
   }
-  const yr = ensureYear(year);
-  unsubscribeYear = subscribeYear(yr, (cloudYear) => {
-    const normalized = normalizeArchive({ years: { [yr]: cloudYear } }).years[yr];
-    archive.years[yr] = normalized;
+  unsubscribeAllYears = subscribeAllYears((cloudYearsMap) => {
+    const normalizedCloud = normalizeArchive({ years: cloudYearsMap });
+    const nextYears = { ...archive.years };
+
+    Object.entries(normalizedCloud.years).forEach(([yr, data]) => {
+      nextYears[yr] = data;
+    });
+
+    archive.years = nextYears;
+
+    const sortedYears = Object.keys(archive.years).sort((a, b) => Number(b) - Number(a));
+    if (!hasReceivedCloudSnapshot && sortedYears.length > 0 && !archive.years[activeYear]?.games?.length) {
+      activeYear = sortedYears[0];
+    }
+    hasReceivedCloudSnapshot = true;
+
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(archive));
     } catch {
       // Ignore quota errors on cache
     }
-    if (String(activeYear) === yr) {
-      renderActiveSection();
-    }
+
+    renderYearSelect();
+    renderActiveSection();
   });
 }
 
@@ -396,8 +410,11 @@ function toggleGameStopped(yr, gameId) {
 }
 
 function renderYearSelect() {
-  const years = Object.keys(archive.years).sort((a, b) => Number(b) - Number(a));
-  if (!years.includes("2026")) years.unshift("2026");
+  const years = Object.keys(archive.years)
+    .filter((yr) => /^\d{4}$/.test(yr))
+    .sort((a, b) => Number(b) - Number(a));
+  if (!years.includes("2026")) years.push("2026");
+  years.sort((a, b) => Number(b) - Number(a));
 
   yearSelect.innerHTML = "";
   years.forEach((yr) => {
@@ -1121,7 +1138,6 @@ yearSelect.addEventListener("change", () => {
     }
     renderYearSelect();
     renderActiveSection();
-    attachYearListener(activeYear);
     return;
   }
 
@@ -1129,7 +1145,6 @@ yearSelect.addEventListener("change", () => {
   activeYear = ensureYear(yearSelect.value);
   renderYearSelect();
   renderActiveSection();
-  attachYearListener(activeYear);
 });
 
 exportJsonBtn.addEventListener("click", () => {
@@ -1158,7 +1173,6 @@ importJsonInput.addEventListener("change", async (e) => {
     saveArchive();
     renderYearSelect();
     renderActiveSection();
-    attachYearListener(activeYear);
   } catch (err) {
     alert("Invalid JSON file.");
   }
@@ -1167,4 +1181,4 @@ importJsonInput.addEventListener("change", async (e) => {
 
 ensureYear(activeYear);
 applyAdminUI();
-attachYearListener(activeYear);
+attachAllYearsListener();
