@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pongal Festival — Games, Winners & Memories</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1>Pongal Festival Archive</h1>
+      <p class="subtitle">
+        <span id="mode-indicator" class="mode-badge mode-view">View Only Mode</span>
+        Create Games, Separate Winners, Memories &amp; PDF
+      </p>
+    </div>
+    <div class="topbar-actions">
+      <select id="year-select" aria-label="Festival Year"></select>
+      <button id="winners-pdf-btn" type="button">Get All Games Winners as PDF</button>
+      <button id="admin-toggle-btn" type="button" class="admin-btn">Admin Login</button>
+      <button id="export-json-btn" type="button" class="admin-only hidden">Export JSON</button>
+      <label class="file-btn admin-only hidden">
+        Import JSON
+        <input id="import-json-input" type="file" accept="application/json" hidden />
+      </label>
+    </div>
+  </header>
+
+  <nav class="category-tabs" aria-label="Sections">
+    <button class="tab-btn admin-only hidden" data-category="create">Create Games</button>
+    <button class="tab-btn active" data-category="kids">Kids</button>
+    <button class="tab-btn" data-category="mens">Mens</button>
+    <button class="tab-btn" data-category="womens">Womens</button>
+    <button class="tab-btn" data-category="memories">Memories (Photos)</button>
+  </nav>
+
+  <main class="container">
+    <section id="create-section" class="panel hidden">
+      <div class="panel-header">
+        <h2 id="create-heading">Create Games (2026)</h2>
+        <span id="master-game-count" class="badge">0 games</span>
+      </div>
+
+      <form id="add-game-form" class="game-form">
+        <div class="form-row">
+          <label>
+            Game Name
+            <input id="game-name" type="text" placeholder="e.g., Uriyadi / Lemon & Spoon / Kabaddi" required />
+          </label>
+          <label>
+            Start Timing
+            <input id="game-time" type="datetime-local" required />
+          </label>
+          <label>
+            Duration (mins)
+            <input id="game-duration" type="number" min="5" max="600" value="30" required />
+          </label>
+          <label>
+            Winner Slots
+            <select id="winner-count-select">
+              <option value="3" selected>3 Winners</option>
+              <option value="5">5 Winners</option>
+              <option value="custom">Custom</option>
+            </select>
+          </label>
+          <label id="custom-count-wrap" class="hidden">
+            Custom Count
+            <input id="custom-winner-count" type="number" min="1" max="50" value="4" />
+          </label>
+        </div>
+
+        <fieldset class="category-picker">
+          <legend>Categories (pick any combination)</legend>
+          <label class="checkbox-label">
+            <input type="checkbox" name="game-category" value="kids" />
+            Kids
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" name="game-category" value="mens" />
+            Mens
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" name="game-category" value="womens" />
+            Womens
+          </label>
+        </fieldset>
+
+        <button type="submit" class="primary-btn">Create Game</button>
+      </form>
+
+      <div class="panel-header">
+        <h3>Created Games Order</h3>
+        <span class="hint-inline">Games appear in each selected section in this exact order; winners are stored per section</span>
+      </div>
+      <div id="master-games-list" class="games-list"></div>
+    </section>
+
+    <section id="category-games-section" class="panel">
+      <div class="panel-header">
+        <h2 id="category-heading">Kids Games</h2>
+        <span id="game-count" class="badge">0 games</span>
+      </div>
+
+      <div id="schedule-live-board" class="gaming-board">
+        <div class="live-grid">
+          <div class="live-card">
+            <span class="live-pill">Current / Going On</span>
+            <h3 id="schedule-current-title">No game right now</h3>
+            <p id="schedule-current-meta" class="game-timing">Create games with timings to track live status.</p>
+          </div>
+          <div class="upcoming-card">
+            <span class="upcoming-pill">Next 3 Games (By Time)</span>
+            <ol id="schedule-next-list" class="upcoming-list"></ol>
+          </div>
+        </div>
+      </div>
+
+      <div id="games-list" class="games-list"></div>
+    </section>
+
+    <section id="memories-section" class="panel hidden">
+      <div class="panel-header">
+        <h2>Memories &amp; Photos</h2>
+        <div class="header-right">
+          <a id="drive-album-link" class="drive-link hidden" href="#" target="_blank" rel="noopener noreferrer">Open Google Drive Album</a>
+          <span id="photo-count" class="badge">0 photos</span>
+        </div>
+      </div>
+
+      <div class="drive-bar admin-only hidden">
+        <label class="drive-input-wrap">
+          Shared Google Drive / Album URL (for year backup)
+          <input id="drive-url-input" type="url" placeholder="https://drive.google.com/drive/folders/..." />
+        </label>
+        <button id="save-drive-url-btn" type="button" class="secondary-btn">Save Drive Link</button>
+      </div>
+
+      <form id="add-photo-form" class="photo-form admin-only hidden">
+        <p class="hint">
+          Keep only a few compressed highlight photos inside the app for GitHub; paste a Google Drive link below each card (or in the year bar) for the full set.
+        </p>
+        <div class="form-row">
+          <label>
+            Category Tag
+            <select id="photo-category">
+              <option value="kids">Kids</option>
+              <option value="mens">Mens</option>
+              <option value="womens">Womens</option>
+              <option value="general">General</option>
+            </select>
+          </label>
+          <label>
+            Highlight Photo (optional if using Drive link)
+            <input id="photo-files" type="file" accept="image/*" multiple />
+          </label>
+          <label>
+            Google Drive / Photo Link (optional)
+            <input id="photo-drive-link" type="url" placeholder="https://drive.google.com/..." />
+          </label>
+          <label>
+            Caption
+            <input id="photo-caption" type="text" placeholder="Morning Pongal boiling moment" />
+          </label>
+        </div>
+        <button type="submit" class="primary-btn">Save Memory</button>
+      </form>
+
+      <div id="photos-grid" class="photos-grid"></div>
+    </section>
+  </main>
+
+  <section id="pdf-report-view" class="pdf-report hidden" aria-hidden="true"></section>
+
+  <div id="winners-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="modal-title">Add / Edit Winners</h3>
+        <button id="close-modal-btn" type="button" class="secondary-btn">Close</button>
+      </div>
+      <form id="winners-form" class="winners-form">
+        <div id="modal-winner-inputs" class="winner-inputs"></div>
+        <div class="modal-actions">
+          <button type="submit" class="primary-btn">Save Winners</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="admin-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="admin-modal-title">
+    <div class="modal-card modal-card-sm">
+      <div class="modal-head">
+        <h3 id="admin-modal-title">Admin Login</h3>
+        <button id="close-admin-modal-btn" type="button" class="secondary-btn">Close</button>
+      </div>
+      <form id="admin-login-form" class="winners-form">
+        <label>
+          Enter Admin PIN
+          <input id="admin-pin-input" type="password" placeholder="Enter PIN" required />
+        </label>
+        <p id="admin-error" class="error-text hidden">Incorrect PIN. Try again.</p>
+        <div class="modal-actions" style="margin-top: 1rem;">
+          <button type="submit" class="primary-btn">Unlock Admin Edit</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
