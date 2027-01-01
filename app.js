@@ -1,4 +1,3 @@
-// const ADMIN_PIN = "46efade4752255420e745ec31ea8090a8561e5d47faaab1412dea4eed9a884b5";
 import { subscribeAllYears, saveYearToCloud } from "./firebase-sync.js";
 
 const STORAGE_KEY = "pongal_festival_archive_v8";
@@ -207,6 +206,7 @@ let archive = loadArchive();
 let activeYear = Object.keys(archive.years).sort((a, b) => Number(b) - Number(a))[0] || "2026";
 let activeTab = isAdmin ? "create" : "kids";
 let editingGameContext = null;
+let editingGameMeta = null;
 
 const yearSelect = document.getElementById("year-select");
 const winnersPdfBtn = document.getElementById("winners-pdf-btn");
@@ -260,6 +260,15 @@ const closeModalBtn = document.getElementById("close-modal-btn");
 const winnersForm = document.getElementById("winners-form");
 const modalWinnerInputs = document.getElementById("modal-winner-inputs");
 
+const editGameModal = document.getElementById("edit-game-modal");
+const editGameModalTitle = document.getElementById("edit-game-modal-title");
+const closeEditGameModalBtn = document.getElementById("close-edit-game-modal-btn");
+const editGameForm = document.getElementById("edit-game-form");
+const editGameNameInput = document.getElementById("edit-game-name");
+const editGameTimeInput = document.getElementById("edit-game-time");
+const editGameDurationInput = document.getElementById("edit-game-duration");
+const editGameSlotsInput = document.getElementById("edit-game-slots");
+
 const adminModal = document.getElementById("admin-modal");
 const closeAdminModalBtn = document.getElementById("close-admin-modal-btn");
 const adminLoginForm = document.getElementById("admin-login-form");
@@ -284,6 +293,7 @@ function applyAdminUI() {
     adminToggleBtn.textContent = "Admin Login";
     adminToggleBtn.classList.remove("unlocked");
     closeWinnersModal();
+    closeEditGameModal();
     if (activeTab === "create") {
       activeTab = "kids";
     }
@@ -467,6 +477,33 @@ function closeWinnersModal() {
   modalWinnerInputs.innerHTML = "";
 }
 
+function openEditGameModal(yr, gameId) {
+  if (!isAdmin) return;
+  const game = archive.years[yr]?.games?.find((g) => g.id === gameId);
+  if (!game) return;
+
+  editingGameMeta = { year: yr, gameId };
+  editGameModalTitle.textContent = `Edit Game — ${game.name} (${yr})`;
+  editGameNameInput.value = game.name || "";
+  editGameTimeInput.value = game.scheduledAt || "";
+  editGameDurationInput.value = String(game.durationMins || 45);
+  editGameSlotsInput.value = String(game.winnerSlots || 3);
+
+  const selected = new Set(game.categories || []);
+  document.querySelectorAll('input[name="edit-game-category"]').forEach((cb) => {
+    cb.checked = selected.has(cb.value);
+  });
+
+  editGameModal.classList.remove("hidden");
+}
+
+function closeEditGameModal() {
+  editingGameMeta = null;
+  if (editGameModal) {
+    editGameModal.classList.add("hidden");
+  }
+}
+
 function buildGameCard(game, yr, { section = null, showOrderControls = false } = {}) {
   const card = document.createElement("article");
   card.className = "game-card";
@@ -517,6 +554,13 @@ function buildGameCard(game, yr, { section = null, showOrderControls = false } =
       actions.appendChild(upBtn);
       actions.appendChild(downBtn);
     }
+
+    const editBtn = document.createElement("button");
+    editBtn.type = "button";
+    editBtn.className = "secondary-btn";
+    editBtn.textContent = "Edit";
+    editBtn.addEventListener("click", () => openEditGameModal(yr, game.id));
+    actions.appendChild(editBtn);
 
     const stopBtn = document.createElement("button");
     stopBtn.type = "button";
@@ -1010,6 +1054,57 @@ addGameForm.addEventListener("submit", (e) => {
   }
 });
 
+editGameForm?.addEventListener("submit", (e) => {
+  e.preventDefault();
+  if (!isAdmin || !editingGameMeta) return;
+
+  const { year, gameId } = editingGameMeta;
+  const game = archive.years[year]?.games?.find((g) => g.id === gameId);
+  if (!game) return;
+
+  const name = editGameNameInput.value.trim();
+  const scheduledAt = editGameTimeInput.value;
+  const durationMins = Math.max(5, Math.min(600, parseInt(editGameDurationInput.value, 10) || 45));
+  const winnerSlots = Math.max(1, Math.min(50, parseInt(editGameSlotsInput.value, 10) || 3));
+  const categories = Array.from(
+    document.querySelectorAll('input[name="edit-game-category"]:checked')
+  ).map((el) => el.value);
+
+  if (!name || !scheduledAt) return;
+  if (categories.length === 0) {
+    alert("Select at least one category (Kids, Mens, or Womens).");
+    return;
+  }
+
+  const prevMap =
+    game.winnersBySection && typeof game.winnersBySection === "object"
+      ? game.winnersBySection
+      : {};
+  const nextWinnersBySection = {};
+  categories.forEach((sec) => {
+    const existing = Array.isArray(prevMap[sec]) ? prevMap[sec] : [];
+    nextWinnersBySection[sec] = Array.from({ length: winnerSlots }, (_, i) =>
+      String(existing[i] ?? "")
+    );
+  });
+
+  game.name = name;
+  game.scheduledAt = scheduledAt;
+  game.durationMins = durationMins;
+  game.winnerSlots = winnerSlots;
+  game.categories = categories;
+  game.winnersBySection = nextWinnersBySection;
+
+  saveArchive();
+  closeEditGameModal();
+  renderActiveSection();
+});
+
+closeEditGameModalBtn?.addEventListener("click", closeEditGameModal);
+editGameModal?.addEventListener("click", (e) => {
+  if (e.target === editGameModal) closeEditGameModal();
+});
+
 winnersForm.addEventListener("submit", (e) => {
   e.preventDefault();
   if (!isAdmin || !editingGameContext) return;
@@ -1128,6 +1223,7 @@ yearSelect.addEventListener("change", () => {
     const cleaned = nextYear ? nextYear.trim() : "";
     if (/^\d{4}$/.test(cleaned)) {
       closeWinnersModal();
+      closeEditGameModal();
       activeYear = ensureYear(cleaned);
       saveArchive();
     } else if (cleaned) {
@@ -1142,6 +1238,7 @@ yearSelect.addEventListener("change", () => {
   }
 
   closeWinnersModal();
+  closeEditGameModal();
   activeYear = ensureYear(yearSelect.value);
   renderYearSelect();
   renderActiveSection();
@@ -1169,6 +1266,7 @@ importJsonInput.addEventListener("change", async (e) => {
     const parsed = JSON.parse(text);
     archive = normalizeArchive(parsed);
     closeWinnersModal();
+    closeEditGameModal();
     activeYear = Object.keys(archive.years).sort((a, b) => Number(b) - Number(a))[0] || "2026";
     saveArchive();
     renderYearSelect();

@@ -188,6 +188,55 @@
     </div>
   </div>
 
+  <div id="edit-game-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="edit-game-modal-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="edit-game-modal-title">Edit Game</h3>
+        <button id="close-edit-game-modal-btn" type="button" class="secondary-btn">Close</button>
+      </div>
+      <form id="edit-game-form" class="game-form" style="border-bottom: none; margin-bottom: 0; padding-bottom: 0;">
+        <div class="form-row">
+          <label>
+            Game Name
+            <input id="edit-game-name" type="text" required />
+          </label>
+          <label>
+            Start Timing
+            <input id="edit-game-time" type="datetime-local" required />
+          </label>
+          <label>
+            Duration (mins)
+            <input id="edit-game-duration" type="number" min="5" max="600" required />
+          </label>
+          <label>
+            Winner Slots
+            <input id="edit-game-slots" type="number" min="1" max="50" required />
+          </label>
+        </div>
+
+        <fieldset class="category-picker">
+          <legend>Categories</legend>
+          <label class="checkbox-label">
+            <input type="checkbox" name="edit-game-category" value="kids" />
+            Kids
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" name="edit-game-category" value="mens" />
+            Mens
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" name="edit-game-category" value="womens" />
+            Womens
+          </label>
+        </fieldset>
+
+        <div class="modal-actions">
+          <button type="submit" class="primary-btn">Save Changes</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <div id="admin-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="admin-modal-title">
     <div class="modal-card modal-card-sm">
       <div class="modal-head">
